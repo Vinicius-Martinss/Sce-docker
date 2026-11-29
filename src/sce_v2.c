@@ -127,7 +127,7 @@ int telaLogin(SessaoUsuario *sessao) {
 }
 
 // Cadastrar Produto (RF01, RF05, RF09)
-void cadastrarProduto(void) {
+void cadastrarProduto(const SessaoUsuario *sessao) {
     int codigo;
     char nome[51];
     int quantidade;
@@ -146,6 +146,7 @@ void cadastrarProduto(void) {
     lerFloatComFaixa("Preco (0.00 a 999999.99): ", &preco, 0.0f, 999999.99f);
     
     if (db_inserir_produto(codigo, nome, quantidade, preco)) {
+        db_inserir_log("CADASTRO", codigo, nome, quantidade, preco, sessao->usuario);
         printf("Produto Cadastrado.\n");
     } else {
         printf("Erro ao salvar produto no banco de dados.\n");
@@ -274,7 +275,7 @@ void atualizarProduto(void) {
 }
 
 // Deletar Produto com confirmação (RF08)
-void deletarProduto(void) {
+void deletarProduto(const SessaoUsuario *sessao) {
     int codigo;
     lerInteiro("Digite o codigo do produto que deseja excluir: ", &codigo);
 
@@ -296,6 +297,7 @@ void deletarProduto(void) {
     }
 
     if (db_deletar_produto(codigo)) {
+        db_inserir_log("EXCLUSAO", codigo, nome, qtd, preco, sessao->usuario);
         printf("Produto removido com sucesso!\n");
     } else {
         printf("Erro ao remover produto do banco.\n");
@@ -307,10 +309,14 @@ void listarProduto(void) {
     db_listar_produtos();
 }
 
+void relatorioProdutos(void) {
+    db_listar_log();
+}
+
 // Menu principal numérico com informação do usuário logado (RNF01, RNF02)
 int menu(const SessaoUsuario *sessao) {
     int opcao;
-    printf("\n=== ESTOQUE - PROTOTIPO V2 (SQLite) ===\n");
+    printf("\n=== ESTOQUE - PROTOTIPO V3 (SQLite) ===\n");
     printf("Usuario: %s | Perfil: %s\n", 
            sessao->usuario, 
            sessao->perfil == PERFIL_ADMIN ? "Administrador (Acesso Total)" : "Operador (Sem Exclusao)");
@@ -319,6 +325,9 @@ int menu(const SessaoUsuario *sessao) {
     printf("3 - Procurar Produto\n");
     printf("4 - Atualizar Produto\n");
     printf("5 - Deletar Produto\n");
+    if (sessao->perfil == PERFIL_ADMIN){
+        printf("6 - Relatorio de Entradas e Exclusoes\n");
+    }
     printf("0 - Sair\n");
     opcao = lerInteiro("Opcao: ", &opcao);
     return opcao;
@@ -342,7 +351,7 @@ int main(void) {
     do {
         escolha = menu(&sessao);
         if (escolha == 1) {
-            cadastrarProduto();
+            cadastrarProduto(&sessao);
         } else if (escolha == 2) {
             listarProduto();
         } else if (escolha == 3) {
@@ -354,9 +363,16 @@ int main(void) {
             if (sessao.perfil != PERFIL_ADMIN) {
                 printf("\n[ACESSO NEGADO] Operadores nao possuem permissao para remover produtos.\n");
             } else {
-                deletarProduto();
+                deletarProduto(&sessao);
             }
-        } else if (escolha == 0) {
+        } else if (escolha == 6){
+             if (sessao.perfil != PERFIL_ADMIN) {
+                printf("\nACESSO NEGADO! Apenas o Administrador pode acessar o relatorio.\n");
+            } else {
+                relatorioProdutos();
+            }
+        } 
+        else if (escolha == 0) {
             printf("Tchau, %s.\n", sessao.usuario);
         } else {
             printf("Esta escolha nao existe. Tente novamente.\n");

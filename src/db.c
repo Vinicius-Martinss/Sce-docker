@@ -6,6 +6,9 @@
 
 static sqlite3 *g_db = NULL;
 
+// Protótipo antecipado para uso em db_inicializar
+static void inicializar_tabela_log(void);
+
 static void verificar_e_migrar_schema_produtos(void) {
     if (!g_db) return;
 
@@ -126,7 +129,7 @@ int db_inicializar(const char *caminho_banco) {
 
     verificar_e_migrar_schema_produtos();
     inicializar_usuarios_padrao();
-
+    inicializar_tabela_log();
     return 1;
 }
 
@@ -418,5 +421,115 @@ int db_listar_produtos(void) {
     }
 
     free(lista);
+    return count;
+}
+
+static void inicializar_tabela_log(void) {
+    if (!g_db) return;
+
+    const char *sql_log =
+        "CREATE TABLE IF NOT EXISTS log_produtos ("
+        "   id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        "   acao TEXT NOT NULL CHECK(acao IN ('CADASTRO', 'EXCLUSAO')),"
+        "   codigo_produto INTEGER NOT NULL,"
+        "   nome_produto TEXT NOT NULL,"
+        "   quantidade INTEGER NOT NULL,"
+        "   preco REAL NOT NULL,"
+        "   usuario TEXT NOT NULL,"
+        "   data_hora TEXT NOT NULL DEFAULT (strftime('%d/%m/%Y %H:%M:%S', 'now', 'localtime'))"
+        ");";
+
+    char *erro = NULL;
+    if (sqlite3_exec(g_db, sql_log, NULL, NULL, &erro) != SQLITE_OK) {
+        fprintf(stderr, "Erro ao criar tabela 'log_produtos': %s\n", erro);
+        sqlite3_free(erro);
+    }
+}
+
+int db_inserir_log(const char *acao, int codigo_produto, const char *nome_produto,
+                   int quantidade, double preco, const char *usuario) {
+    if (!g_db || !acao || !nome_produto || !usuario) return 0;
+
+    const char *sql =
+        "INSERT INTO log_produtos (acao, codigo_produto, nome_produto, quantidade, preco, usuario) "
+        "VALUES (?, ?, ?, ?, ?, ?);";
+
+    sqlite3_stmt *stmt = NULL;
+    int sucesso = 0;
+
+    if (sqlite3_prepare_v2(g_db, sql, -1, &stmt, NULL) == SQLITE_OK) {
+        sqlite3_bind_text(stmt, 1, acao, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_int(stmt, 2, codigo_produto);
+        sqlite3_bind_text(stmt, 3, nome_produto, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_int(stmt, 4, quantidade);
+        sqlite3_bind_double(stmt, 5, preco);
+        sqlite3_bind_text(stmt, 6, usuario, -1, SQLITE_TRANSIENT);
+
+        if (sqlite3_step(stmt) == SQLITE_DONE) {
+            sucesso = 1;
+        }
+        sqlite3_finalize(stmt);
+    }
+    return sucesso;
+}
+
+int db_listar_log(void) {
+    if (!g_db) {
+        printf("\nErro: Banco de dados nao inicializado.\n");
+        return 0;
+    }
+
+    // Resumo de totais
+    const char *sql_resumo = "SELECT acao, COUNT(*) FROM log_produtos GROUP BY acao;";
+    sqlite3_stmt *stmt_resumo = NULL;
+    int total_cadastros = 0;
+    int total_exclusoes = 0;
+
+    if (sqlite3_prepare_v2(g_db, sql_resumo, -1, &stmt_resumo, NULL) == SQLITE_OK) {
+        while (sqlite3_step(stmt_resumo) == SQLITE_ROW) {
+            const char *acao = (const char *)sqlite3_column_text(stmt_resumo, 0);
+            int qtd = sqlite3_column_int(stmt_resumo, 1);
+            if (acao && strcmp(acao, "CADASTRO") == 0) total_cadastros = qtd;
+            else if (acao && strcmp(acao, "EXCLUSAO") == 0) total_exclusoes = qtd;
+        }
+        sqlite3_finalize(stmt_resumo);
+    }
+
+    printf("\n========== RELATORIO DE ENTRADAS E EXCLUSOES ==========\n");
+    printf("Total de itens cadastrados : %d\n", total_cadastros);
+    printf("Total de itens excluidos   : %d\n", total_exclusoes);
+
+    // Historico detalhado
+    const char *sql =
+        "SELECT id, data_hora, acao, codigo_produto, nome_produto, quantidade, preco, usuario "
+        "FROM log_produtos ORDER BY id DESC;";
+    sqlite3_stmt *stmt = NULL;
+    int count = 0;
+
+    if (sqlite3_prepare_v2(g_db, sql, -1, &stmt, NULL) == SQLITE_OK) {
+        printf("\n%-4s  %-19s  %-9s  %-6s  %-25s  %-5s  %-10s  %-12s\n",
+               "ID", "Data/Hora", "Acao", "Codigo", "Produto", "Qtd", "Preco", "Usuario");
+        printf("-----------------------------------------------------------------------------------------------\n");
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            int id        = sqlite3_column_int(stmt, 0);
+            const char *data  = (const char *)sqlite3_column_text(stmt, 1);
+            const char *acao  = (const char *)sqlite3_column_text(stmt, 2);
+            int cod       = sqlite3_column_int(stmt, 3);
+            const char *nome  = (const char *)sqlite3_column_text(stmt, 4);
+            int qtd       = sqlite3_column_int(stmt, 5);
+            double preco  = sqlite3_column_double(stmt, 6);
+            const char *usr   = (const char *)sqlite3_column_text(stmt, 7);
+
+            printf("%-4d  %-19s  %-9s  %-6d  %-25s  %-5d  R$%-8.2f  %-12s\n",
+                   id, data ? data : "", acao ? acao : "", cod,
+                   nome ? nome : "", qtd, preco, usr ? usr : "");
+            count++;
+        }
+        sqlite3_finalize(stmt);
+    }
+
+    if (count == 0) {
+        printf("Nenhuma movimentacao registrada ate o momento.\n");
+    }
     return count;
 }

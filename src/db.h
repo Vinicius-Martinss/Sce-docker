@@ -80,4 +80,18 @@ int db_listar_produtos(void);
  */
 int db_codigo_existe(int codigo);
 
+/**
+ * Registra uma acao de CADASTRO ou EXCLUSAO na tabela log_produtos.
+ * Retorna 1 em caso de sucesso ou 0 se falhar.
+ */
+int db_inserir_log(const char *acao, int codigo_produto, const char *nome_produto,
+                   int quantidade, double preco, const char *usuario);
+
+/**
+ * Exibe o relatorio completo de movimentacoes (cadastros e exclusoes).
+ * Mostra resumo de totais e historico detalhado ordenado pelo mais recente.
+ * Retorna a quantidade de registros exibidos.
+ */
+int db_listar_log(void);
+
 #endif // DB_H
