@@ -358,8 +358,13 @@ int menu(const SessaoUsuario *sessao) {
 }
 
 int main(void) {
-    if (!db_inicializar("estoque.db")) {
-        fprintf(stderr, "Erro ao inicializar o banco de dados 'estoque.db'.\n");
+    const char *caminho_db = getenv("DB_PATH");
+    if (caminho_db == NULL || caminho_db[0] == '\0') {
+        caminho_db = "estoque.db";
+    }
+
+    if (!db_inicializar(caminho_db)) {
+        fprintf(stderr, "Erro ao inicializar o banco de dados '%s'.\n", caminho_db);
         return 1;
     }
 

@@ -1,0 +1,13 @@
+services:
+  sce:
+    build: .
+    image: sce-docker:latest
+    stdin_open: true
+    tty: true
+    environment:
+      - DB_PATH=/app/data/estoque.db
+    volumes:
+      - sce_dados:/app/data
+
+volumes:
+  sce_dados:
