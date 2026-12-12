@@ -33,7 +33,7 @@ int lerInteiroComFaixa(const char *mensagem, int *numero, int min, int max) {
 }
 
 // Leitura de ponto flutuante com validação (RNF01, RF10)
-int lerFloat(const char *mensagem, double *numero) {
+double lerFloat(const char *mensagem, double *numero) {
     while (1) {
         printf("%s", mensagem);
 
@@ -51,7 +51,7 @@ int lerFloat(const char *mensagem, double *numero) {
 }
 
 // Leitura de ponto flutuante com validação de faixa
-float lerFloatComFaixa(const char *mensagem, double *numero, double min, double max) {
+double lerFloatComFaixa(const char *mensagem, double *numero, double min, double max) {
     while (1) {
         lerFloat(mensagem, numero);
         if (*numero >= min && *numero <= max) {
@@ -74,7 +74,7 @@ void lerString(const char *mensagem, char *buffer, int minTam, int maxTam) {
                 buffer[maxTam] = '\0';
                 return;
             }
-            printf("Entrada invalida. O texto deve ter entre %d e %d caracteres (digitados: %d).\n", 
+            printf("Entrada invalida. O texto deve ter entre %d e %d caracteres (digitados: %d).\n",
                    minTam, maxTam, (int)len);
         } else {
             clearerr(stdin);
@@ -116,8 +116,8 @@ int telaLogin(SessaoUsuario *sessao) {
         senha[strcspn(senha, "\r\n")] = '\0';
 
         if (db_autenticar_usuario(usuario, senha, sessao)) {
-            printf("\n[SUCESSO] Bem-vindo(a), %s! (Perfil: %s)\n", 
-                   sessao->usuario, 
+            printf("\n[SUCESSO] Bem-vindo(a), %s! (Perfil: %s)\n",
+                   sessao->usuario,
                    sessao->perfil == PERFIL_ADMIN ? "Administrador" : "Operador");
             return 1;
         } else {
@@ -132,9 +132,10 @@ void cadastrarProduto(const SessaoUsuario *sessao) {
     char nome[51];
     int quantidade;
     double preco;
+    char fornecedor[21];
 
     lerInteiroComFaixa("Codigo: ", &codigo, 1, 2147483647);
-    
+
     // Verificação de código duplicado no SQLite (RF09)
     if (db_codigo_existe(codigo)) {
         printf("\nEste Codigo(%d) ja esta ligado a um produto. Cancelando cadastro...\n", codigo);
@@ -143,9 +144,10 @@ void cadastrarProduto(const SessaoUsuario *sessao) {
 
     lerString("Nome (1 a 50 caracteres): ", nome, 1, 50);
     lerInteiroComFaixa("Quantidade (0 a 65535): ", &quantidade, 0, 65535);
-    lerFloatComFaixa("Preco (0.00 a 999999.99): ", &preco, 0.0f, 999999.99f);
-    
-    if (db_inserir_produto(codigo, nome, quantidade, preco)) {
+    lerFloatComFaixa("Preco (0.00 a 999999.99): ", &preco, 0.0, 999999.99);
+    lerString("Fornecedor (1 a 20 caracteres): ", fornecedor, 1, 20);
+
+    if (db_inserir_produto(codigo, nome, quantidade, preco, fornecedor)) {
         db_inserir_log("CADASTRO", codigo, nome, quantidade, preco, sessao->usuario);
         printf("Produto Cadastrado.\n");
     } else {
@@ -157,15 +159,16 @@ void cadastrarProduto(const SessaoUsuario *sessao) {
 void procurarProduto(void) {
     int codigo;
     lerInteiro("Digite o codigo do produto que busca: ", &codigo);
-   
+
     char nome[51];
     int quantidade;
     double preco;
+    char fornecedor[21];
 
-    if (db_buscar_produto(codigo, nome, &quantidade, &preco)) {
+    if (db_buscar_produto(codigo, nome, &quantidade, &preco, fornecedor)) {
         printf("\n--- PRODUTO ENCONTRADO ---\n");
-        printf("Codigo: %d\nNome: %s\nQuantidade: %d\nPreco: R$ %.2f\n", 
-               codigo, nome, quantidade, preco);
+        printf("Codigo: %d\nNome: %s\nQuantidade: %d\nPreco: R$ %.2f\nFornecedor: %s\n",
+               codigo, nome, quantidade, preco, fornecedor);
     } else {
         printf("Produto com codigo %d nao encontrado.\n", codigo);
     }
@@ -178,30 +181,32 @@ void atualizarProduto(void) {
     int atualizado = 0;
 
     lerInteiro("Digite o codigo do produto que deseja atualizar: ", &codigo);
-    
+
     char nomeAtual[51];
     int qtdAtual;
     double precoAtual;
+    char fornecedorAtual[21];
 
-    if (!db_buscar_produto(codigo, nomeAtual, &qtdAtual, &precoAtual)) {
+    if (!db_buscar_produto(codigo, nomeAtual, &qtdAtual, &precoAtual, fornecedorAtual)) {
         printf("\nProduto nao encontrado.\n");
         return;
     }
-    
+
     printf("Escolha qual campo deseja atualizar: \n");
     printf("1 - Nome\n");
     printf("2 - Quantidade\n");
     printf("3 - Preco\n");
+    printf("4 - Fornecedor\n");
     lerInteiro("Opcao: ", &campo);
-    
-    if (campo > 3 || campo < 1) {
+
+    if (campo > 4 || campo < 1) {
         printf("\nEste campo nao existe.\n");
         return;
     }
 
     printf("\n--- ATUALIZAR PRODUTO ---\n");
     printf("Pressione Enter para manter o valor atual.\n\n");
-        
+
     switch (campo) {
     case 1:
         // Nome (1 a 50 caracteres)
@@ -211,7 +216,7 @@ void atualizarProduto(void) {
             entrada[strcspn(entrada, "\r\n")] = '\0';
             size_t len = strlen(entrada);
             if (len >= 1 && len <= 50) {
-                if (db_atualizar_campo(codigo, 1, entrada, 0, 0.0f)) {
+                if (db_atualizar_campo(codigo, 1, entrada, 0, 0.0, NULL)) {
                     atualizado = 1;
                 } else {
                     printf("Erro ao atualizar nome no banco de dados.\n");
@@ -229,11 +234,11 @@ void atualizarProduto(void) {
         if (fgets(entrada, sizeof(entrada), stdin) != NULL && entrada[0] != '\n') {
             char *fim;
             long valor = strtol(entrada, &fim, 10);
-    
+
             if (fim != entrada && strspn(fim, " \t\r\n") == strlen(fim)
                 && valor >= 0 && valor <= 65535) {
                 int novaQuantidade = (int)valor;
-                if (db_atualizar_campo(codigo, 2, NULL, novaQuantidade, 0.0f)) {
+                if (db_atualizar_campo(codigo, 2, NULL, novaQuantidade, 0.0, NULL)) {
                     atualizado = 1;
                 } else {
                     printf("Erro ao atualizar quantidade no banco de dados.\n");
@@ -250,17 +255,36 @@ void atualizarProduto(void) {
         printf("Novo preco (0.00 a 999999.99): ");
         if (fgets(entrada, sizeof(entrada), stdin) != NULL && entrada[0] != '\n') {
             char *fim;
-            float novoPreco = strtof(entrada, &fim);
-    
+            double novoPreco = strtod(entrada, &fim);
+
             if (fim != entrada && strspn(fim, " \t\r\n") == strlen(fim)
-                && novoPreco >= 0.0f && novoPreco <= 999999.99f) {
-                if (db_atualizar_campo(codigo, 3, NULL, 0, novoPreco)) {
+                && novoPreco >= 0.0 && novoPreco <= 999999.99) {
+                if (db_atualizar_campo(codigo, 3, NULL, 0, novoPreco, NULL)) {
                     atualizado = 1;
                 } else {
                     printf("Erro ao atualizar preco no banco de dados.\n");
                 }
             } else {
                 printf("Preco invalido. Deve estar entre 0.00 e 999999.99. Valor anterior mantido.\n");
+            }
+        }
+        break;
+
+    case 4:
+        // Fornecedor (1 a 20 caracteres)
+        printf("\nFornecedor atual: %s\n", fornecedorAtual);
+        printf("Novo fornecedor (1 a 20 caracteres): ");
+        if (fgets(entrada, sizeof(entrada), stdin) != NULL && entrada[0] != '\n') {
+            entrada[strcspn(entrada, "\r\n")] = '\0';
+            size_t len = strlen(entrada);
+            if (len >= 1 && len <= 20) {
+                if (db_atualizar_campo(codigo, 4, NULL, 0, 0.0, entrada)) {
+                    atualizado = 1;
+                } else {
+                    printf("Erro ao atualizar fornecedor no banco de dados.\n");
+                }
+            } else {
+                printf("Fornecedor invalido. Deve possuir de 1 a 20 caracteres. Valor anterior mantido.\n");
             }
         }
         break;
@@ -283,11 +307,11 @@ void deletarProduto(const SessaoUsuario *sessao) {
     int qtd;
     double preco;
 
-    if (!db_buscar_produto(codigo, nome, &qtd, &preco)) {
+    if (!db_buscar_produto(codigo, nome, &qtd, &preco, NULL)) {
         printf("Produto nao encontrado.\n");
         return;
     }
-    
+
     char resposta;
     printf("Deseja realmente excluir esse item ( %s ) ?(s/n): ", nome);
     scanf(" %c", &resposta);
@@ -317,15 +341,15 @@ void relatorioProdutos(void) {
 int menu(const SessaoUsuario *sessao) {
     int opcao;
     printf("\n=== ESTOQUE - PROTOTIPO V3 (SQLite) ===\n");
-    printf("Usuario: %s | Perfil: %s\n", 
-           sessao->usuario, 
+    printf("Usuario: %s | Perfil: %s\n",
+           sessao->usuario,
            sessao->perfil == PERFIL_ADMIN ? "Administrador (Acesso Total)" : "Operador (Sem Exclusao)");
     printf("1 - Cadastrar Produto\n");
     printf("2 - Listar Produtos\n");
     printf("3 - Procurar Produto\n");
     printf("4 - Atualizar Produto\n");
     printf("5 - Deletar Produto\n");
-    if (sessao->perfil == PERFIL_ADMIN){
+    if (sessao->perfil == PERFIL_ADMIN) {
         printf("6 - Relatorio de Entradas e Exclusoes\n");
     }
     printf("0 - Sair\n");
@@ -333,8 +357,7 @@ int menu(const SessaoUsuario *sessao) {
     return opcao;
 }
 
-int main(void) {   
-    // Inicialização do banco SQLite (RNF03)
+int main(void) {
     if (!db_inicializar("estoque.db")) {
         fprintf(stderr, "Erro ao inicializar o banco de dados 'estoque.db'.\n");
         return 1;
@@ -359,20 +382,18 @@ int main(void) {
         } else if (escolha == 4) {
             atualizarProduto();
         } else if (escolha == 5) {
-            // Controle de acesso baseado em perfil (RBAC)
             if (sessao.perfil != PERFIL_ADMIN) {
                 printf("\n[ACESSO NEGADO] Operadores nao possuem permissao para remover produtos.\n");
             } else {
                 deletarProduto(&sessao);
             }
-        } else if (escolha == 6){
-             if (sessao.perfil != PERFIL_ADMIN) {
+        } else if (escolha == 6) {
+            if (sessao.perfil != PERFIL_ADMIN) {
                 printf("\nACESSO NEGADO! Apenas o Administrador pode acessar o relatorio.\n");
             } else {
                 relatorioProdutos();
             }
-        } 
-        else if (escolha == 0) {
+        } else if (escolha == 0) {
             printf("Tchau, %s.\n", sessao.usuario);
         } else {
             printf("Esta escolha nao existe. Tente novamente.\n");

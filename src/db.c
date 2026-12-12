@@ -31,24 +31,55 @@ static void verificar_e_migrar_schema_produtos(void) {
     }
 
     if (sql_definicao != NULL) {
-        // Se a definicao antiga nao contem '65535', migra para o novo schema com as novas constraints
-        if (strstr(sql_definicao, "65535") == NULL) {
-            const char *sql_migracao = 
-                "BEGIN TRANSACTION;"
-                "CREATE TABLE IF NOT EXISTS produtos_migracao ("
-                "   codigo INTEGER PRIMARY KEY,"
-                "   nome TEXT NOT NULL CHECK(length(nome) >= 1 AND length(nome) <= 50),"
-                "   quantidade INTEGER NOT NULL CHECK(quantidade >= 0 AND quantidade <= 65535),"
-                "   preco REAL NOT NULL CHECK(preco >= 0.0 AND preco <= 999999.99)"
-                ");"
-                "INSERT OR IGNORE INTO produtos_migracao SELECT * FROM produtos "
-                "WHERE length(nome) >= 1 AND length(nome) <= 50 AND quantidade >= 0 AND quantidade <= 65535 AND preco >= 0.0 AND preco <= 999999.99;"
-                "DROP TABLE produtos;"
-                "ALTER TABLE produtos_migracao RENAME TO produtos;"
-                "COMMIT;";
+        int tem_65535 = (strstr(sql_definicao, "65535") != NULL);
+        int tem_fornecedor = (strstr(sql_definicao, "fornecedor") != NULL);
+
+        if (!tem_65535 || !tem_fornecedor) {
+            const char *sql_migracao = NULL;
+
+            if (!tem_fornecedor) {
+                sql_migracao =
+                    "BEGIN TRANSACTION;"
+                    "CREATE TABLE IF NOT EXISTS produtos_migracao ("
+                    "   codigo INTEGER PRIMARY KEY,"
+                    "   nome TEXT NOT NULL CHECK(length(nome) >= 1 AND length(nome) <= 50),"
+                    "   quantidade INTEGER NOT NULL CHECK(quantidade >= 0 AND quantidade <= 65535),"
+                    "   preco REAL NOT NULL CHECK(preco >= 0.0 AND preco <= 999999.99),"
+                    "   fornecedor TEXT NOT NULL CHECK(length(fornecedor) >= 1 AND length(fornecedor) <= 20)"
+                    ");"
+                    "INSERT OR IGNORE INTO produtos_migracao (codigo, nome, quantidade, preco, fornecedor) "
+                    "SELECT codigo, nome, quantidade, preco, 'Nao informado' FROM produtos "
+                    "WHERE length(nome) >= 1 AND length(nome) <= 50 "
+                    "AND quantidade >= 0 AND quantidade <= 65535 "
+                    "AND preco >= 0.0 AND preco <= 999999.99;"
+                    "DROP TABLE produtos;"
+                    "ALTER TABLE produtos_migracao RENAME TO produtos;"
+                    "COMMIT;";
+            } else {
+                sql_migracao =
+                    "BEGIN TRANSACTION;"
+                    "CREATE TABLE IF NOT EXISTS produtos_migracao ("
+                    "   codigo INTEGER PRIMARY KEY,"
+                    "   nome TEXT NOT NULL CHECK(length(nome) >= 1 AND length(nome) <= 50),"
+                    "   quantidade INTEGER NOT NULL CHECK(quantidade >= 0 AND quantidade <= 65535),"
+                    "   preco REAL NOT NULL CHECK(preco >= 0.0 AND preco <= 999999.99),"
+                    "   fornecedor TEXT NOT NULL CHECK(length(fornecedor) >= 1 AND length(fornecedor) <= 20)"
+                    ");"
+                    "INSERT OR IGNORE INTO produtos_migracao (codigo, nome, quantidade, preco, fornecedor) "
+                    "SELECT codigo, nome, quantidade, preco, fornecedor FROM produtos "
+                    "WHERE length(nome) >= 1 AND length(nome) <= 50 "
+                    "AND quantidade >= 0 AND quantidade <= 65535 "
+                    "AND preco >= 0.0 AND preco <= 999999.99 "
+                    "AND length(fornecedor) >= 1 AND length(fornecedor) <= 20;"
+                    "DROP TABLE produtos;"
+                    "ALTER TABLE produtos_migracao RENAME TO produtos;"
+                    "COMMIT;";
+            }
+
             char *errmsg = NULL;
             sqlite3_exec(g_db, sql_migracao, NULL, NULL, &errmsg);
             if (errmsg) {
+                fprintf(stderr, "Erro ao migrar tabela 'produtos': %s\n", errmsg);
                 sqlite3_free(errmsg);
             }
         }
@@ -59,7 +90,7 @@ static void verificar_e_migrar_schema_produtos(void) {
 static void inicializar_usuarios_padrao(void) {
     if (!g_db) return;
 
-    const char *sql_tabela = 
+    const char *sql_tabela =
         "CREATE TABLE IF NOT EXISTS usuarios ("
         "   id INTEGER PRIMARY KEY AUTOINCREMENT,"
         "   usuario TEXT NOT NULL UNIQUE,"
@@ -88,7 +119,7 @@ static void inicializar_usuarios_padrao(void) {
     }
 
     if (total == 0) {
-        const char *sql_seed = 
+        const char *sql_seed =
             "INSERT INTO usuarios (usuario, senha, perfil) VALUES "
             "('admin', 'admin123', 'admin'), "
             "('operador', 'operador123', 'operador');";
@@ -109,12 +140,13 @@ int db_inicializar(const char *caminho_banco) {
     }
 
     // Criação da tabela de produtos com constraints de integridade atualizadas
-    const char *sql_tabela = 
+    const char *sql_tabela =
         "CREATE TABLE IF NOT EXISTS produtos ("
         "   codigo INTEGER PRIMARY KEY,"
         "   nome TEXT NOT NULL CHECK(length(nome) >= 1 AND length(nome) <= 50),"
         "   quantidade INTEGER NOT NULL CHECK(quantidade >= 0 AND quantidade <= 65535),"
-        "   preco REAL NOT NULL CHECK(preco >= 0.0 AND preco <= 999999.99)"
+        "   preco REAL NOT NULL CHECK(preco >= 0.0 AND preco <= 999999.99),"
+        "   fornecedor TEXT NOT NULL CHECK(length(fornecedor) >= 1 AND length(fornecedor) <= 20)"
         ");";
 
     char *mensagem_erro = NULL;
@@ -208,16 +240,19 @@ int db_codigo_existe(int codigo) {
     return existe;
 }
 
-int db_inserir_produto(int codigo, const char *nome, int quantidade, double preco) {
+int db_inserir_produto(int codigo, const char *nome, int quantidade, double preco, const char *fornecedor) {
     if (!g_db) return 0;
-    if (nome == NULL) return 0;
+    if (nome == NULL || fornecedor == NULL) return 0;
 
     size_t len_nome = strlen(nome);
+    size_t len_fornecedor = strlen(fornecedor);
+
     if (len_nome < 1 || len_nome > 50) return 0;
     if (quantidade < 0 || quantidade > 65535) return 0;
-    if (preco < 0.0f || preco > 999999.99f) return 0;
+    if (preco < 0.0 || preco > 999999.99) return 0;
+    if (len_fornecedor < 1 || len_fornecedor > 20) return 0;
 
-    const char *sql = "INSERT INTO produtos (codigo, nome, quantidade, preco) VALUES (?, ?, ?, ?);";
+    const char *sql = "INSERT INTO produtos (codigo, nome, quantidade, preco, fornecedor) VALUES (?, ?, ?, ?, ?);";
     sqlite3_stmt *stmt = NULL;
     int sucesso = 0;
 
@@ -225,7 +260,8 @@ int db_inserir_produto(int codigo, const char *nome, int quantidade, double prec
         sqlite3_bind_int(stmt, 1, codigo);
         sqlite3_bind_text(stmt, 2, nome, -1, SQLITE_TRANSIENT);
         sqlite3_bind_int(stmt, 3, quantidade);
-        sqlite3_bind_double(stmt, 4, (double)preco);
+        sqlite3_bind_double(stmt, 4, preco);
+        sqlite3_bind_text(stmt, 5, fornecedor, -1, SQLITE_TRANSIENT);
 
         if (sqlite3_step(stmt) == SQLITE_DONE) {
             sucesso = 1;
@@ -236,10 +272,10 @@ int db_inserir_produto(int codigo, const char *nome, int quantidade, double prec
     return sucesso;
 }
 
-int db_buscar_produto(int codigo, char *nome_out, int *quantidade_out, double *preco_out) {
+int db_buscar_produto(int codigo, char *nome_out, int *quantidade_out, double *preco_out, char *fornecedor_out) {
     if (!g_db) return 0;
 
-    const char *sql = "SELECT nome, quantidade, preco FROM produtos WHERE codigo = ?;";
+    const char *sql = "SELECT nome, quantidade, preco, fornecedor FROM produtos WHERE codigo = ?;";
     sqlite3_stmt *stmt = NULL;
     int encontrado = 0;
 
@@ -247,15 +283,20 @@ int db_buscar_produto(int codigo, char *nome_out, int *quantidade_out, double *p
         sqlite3_bind_int(stmt, 1, codigo);
         if (sqlite3_step(stmt) == SQLITE_ROW) {
             const unsigned char *texto = sqlite3_column_text(stmt, 0);
-            if (nome_out != NULL && texto != NULL) {
-                strncpy(nome_out, (const char *)texto, 50);
+            if (nome_out != NULL) {
+                strncpy(nome_out, texto ? (const char *)texto : "", 50);
                 nome_out[50] = '\0';
             }
             if (quantidade_out != NULL) {
                 *quantidade_out = sqlite3_column_int(stmt, 1);
             }
             if (preco_out != NULL) {
-                *preco_out = (float)sqlite3_column_double(stmt, 2);
+                *preco_out = sqlite3_column_double(stmt, 2);
+            }
+            const unsigned char *forn = sqlite3_column_text(stmt, 3);
+            if (fornecedor_out != NULL) {
+                strncpy(fornecedor_out, forn ? (const char *)forn : "", 20);
+                fornecedor_out[20] = '\0';
             }
             encontrado = 1;
         }
@@ -265,7 +306,7 @@ int db_buscar_produto(int codigo, char *nome_out, int *quantidade_out, double *p
     return encontrado;
 }
 
-int db_atualizar_campo(int codigo, int campo, const char *novo_nome, int nova_qtd, double novo_preco) {
+int db_atualizar_campo(int codigo, int campo, const char *novo_nome, int nova_qtd, double novo_preco, const char *novo_fornecedor) {
     if (!g_db) return 0;
 
     sqlite3_stmt *stmt = NULL;
@@ -298,11 +339,25 @@ int db_atualizar_campo(int codigo, int campo, const char *novo_nome, int nova_qt
             sqlite3_finalize(stmt);
         }
     } else if (campo == 3) { // Preço
-        if (novo_preco < 0.0f || novo_preco > 999999.99f) return 0;
+        if (novo_preco < 0.0 || novo_preco > 999999.99) return 0;
 
         const char *sql = "UPDATE produtos SET preco = ? WHERE codigo = ?;";
         if (sqlite3_prepare_v2(g_db, sql, -1, &stmt, NULL) == SQLITE_OK) {
-            sqlite3_bind_double(stmt, 1, (double)novo_preco);
+            sqlite3_bind_double(stmt, 1, novo_preco);
+            sqlite3_bind_int(stmt, 2, codigo);
+            if (sqlite3_step(stmt) == SQLITE_DONE && sqlite3_changes(g_db) > 0) {
+                sucesso = 1;
+            }
+            sqlite3_finalize(stmt);
+        }
+    } else if (campo == 4) { // Fornecedor
+        if (novo_fornecedor == NULL) return 0;
+        size_t len = strlen(novo_fornecedor);
+        if (len < 1 || len > 20) return 0;
+
+        const char *sql = "UPDATE produtos SET fornecedor = ? WHERE codigo = ?;";
+        if (sqlite3_prepare_v2(g_db, sql, -1, &stmt, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(stmt, 1, novo_fornecedor, -1, SQLITE_TRANSIENT);
             sqlite3_bind_int(stmt, 2, codigo);
             if (sqlite3_step(stmt) == SQLITE_DONE && sqlite3_changes(g_db) > 0) {
                 sucesso = 1;
@@ -355,14 +410,14 @@ int db_listar_produtos(void) {
         return 0;
     }
 
-    // Carrega em um buffer dinâmico para calcular larguras das colunas exatamente como no original
+    // Carrega em um buffer dinâmico para calcular larguras das colunas
     ProdutoDB *lista = (ProdutoDB *)malloc(sizeof(ProdutoDB) * total);
     if (!lista) {
         fprintf(stderr, "Erro de memoria ao listar produtos.\n");
         return 0;
     }
 
-    const char *sql_select = "SELECT codigo, nome, quantidade, preco FROM produtos ORDER BY codigo ASC;";
+    const char *sql_select = "SELECT codigo, nome, quantidade, preco, fornecedor FROM produtos ORDER BY codigo ASC;";
     sqlite3_stmt *stmt = NULL;
     int count = 0;
 
@@ -370,6 +425,7 @@ int db_listar_produtos(void) {
     int larguraNome = (int)strlen("Nome");
     int larguraQtd = (int)strlen("Qtd");
     int larguraPreco = (int)strlen("Preco");
+    int larguraFornecedor = (int)strlen("Fornecedor");
 
     char codigoTexto[20];
     char qtdTexto[20];
@@ -378,11 +434,17 @@ int db_listar_produtos(void) {
     if (sqlite3_prepare_v2(g_db, sql_select, -1, &stmt, NULL) == SQLITE_OK) {
         while (sqlite3_step(stmt) == SQLITE_ROW && count < total) {
             lista[count].codigo = sqlite3_column_int(stmt, 0);
+
             const unsigned char *nome_col = sqlite3_column_text(stmt, 1);
             strncpy(lista[count].nome, nome_col ? (const char *)nome_col : "", 50);
             lista[count].nome[50] = '\0';
+
             lista[count].quantidade = sqlite3_column_int(stmt, 2);
-            lista[count].preco = (float)sqlite3_column_double(stmt, 3);
+            lista[count].preco = sqlite3_column_double(stmt, 3);
+
+            const unsigned char *forn_col = sqlite3_column_text(stmt, 4);
+            strncpy(lista[count].fornecedor, forn_col ? (const char *)forn_col : "", 20);
+            lista[count].fornecedor[20] = '\0';
 
             snprintf(codigoTexto, sizeof(codigoTexto), "%d", lista[count].codigo);
             snprintf(qtdTexto, sizeof(qtdTexto), "%d", lista[count].quantidade);
@@ -400,24 +462,34 @@ int db_listar_produtos(void) {
             tam = (int)strlen(precoTexto);
             if (tam > larguraPreco) larguraPreco = tam;
 
+            tam = (int)strlen(lista[count].fornecedor);
+            if (tam > larguraFornecedor) larguraFornecedor = tam;
+
             count++;
         }
         sqlite3_finalize(stmt);
     }
 
     // Imprime cabeçalho
-    printf("\n%-*s  %-*s  %*s  %*s\n", larguraCodigo, "Codigo", larguraNome, "Nome", larguraQtd, "Qtd", larguraPreco, "Preco");
-    int larguraTotal = larguraCodigo + larguraNome + larguraQtd + larguraPreco + 6;
+    printf("\n%-*s  %-*s  %*s  %*s  %-*s\n",
+           larguraCodigo, "Codigo",
+           larguraNome, "Nome",
+           larguraQtd, "Qtd",
+           larguraPreco, "Preco",
+           larguraFornecedor, "Fornecedor");
+
+    int larguraTotal = larguraCodigo + larguraNome + larguraQtd + larguraPreco + larguraFornecedor + 8;
     for (int i = 0; i < larguraTotal; i++) printf("-");
     printf("\n");
 
     // Imprime cada linha
     for (int i = 0; i < count; i++) {
-        printf("%-*d  %-*s  %*d  %*.2f\n", 
-               larguraCodigo, lista[i].codigo, 
-               larguraNome, lista[i].nome, 
-               larguraQtd, lista[i].quantidade, 
-               larguraPreco, lista[i].preco);
+        printf("%-*d  %-*s  %*d  %*.2f  %-*s\n",
+               larguraCodigo, lista[i].codigo,
+               larguraNome, lista[i].nome,
+               larguraQtd, lista[i].quantidade,
+               larguraPreco, lista[i].preco,
+               larguraFornecedor, lista[i].fornecedor);
     }
 
     free(lista);
@@ -511,14 +583,14 @@ int db_listar_log(void) {
                "ID", "Data/Hora", "Acao", "Codigo", "Produto", "Qtd", "Preco", "Usuario");
         printf("-----------------------------------------------------------------------------------------------\n");
         while (sqlite3_step(stmt) == SQLITE_ROW) {
-            int id        = sqlite3_column_int(stmt, 0);
-            const char *data  = (const char *)sqlite3_column_text(stmt, 1);
-            const char *acao  = (const char *)sqlite3_column_text(stmt, 2);
-            int cod       = sqlite3_column_int(stmt, 3);
-            const char *nome  = (const char *)sqlite3_column_text(stmt, 4);
-            int qtd       = sqlite3_column_int(stmt, 5);
-            double preco  = sqlite3_column_double(stmt, 6);
-            const char *usr   = (const char *)sqlite3_column_text(stmt, 7);
+            int id           = sqlite3_column_int(stmt, 0);
+            const char *data = (const char *)sqlite3_column_text(stmt, 1);
+            const char *acao = (const char *)sqlite3_column_text(stmt, 2);
+            int cod          = sqlite3_column_int(stmt, 3);
+            const char *nome = (const char *)sqlite3_column_text(stmt, 4);
+            int qtd          = sqlite3_column_int(stmt, 5);
+            double preco     = sqlite3_column_double(stmt, 6);
+            const char *usr  = (const char *)sqlite3_column_text(stmt, 7);
 
             printf("%-4d  %-19s  %-9s  %-6d  %-25s  %-5d  R$%-8.2f  %-12s\n",
                    id, data ? data : "", acao ? acao : "", cod,

@@ -7,6 +7,7 @@ typedef struct {
     char nome[51];
     int quantidade;
     double preco;
+    char fornecedor[21];
 } ProdutoDB;
 
 // Perfis de acesso do sistema
@@ -44,23 +45,24 @@ void db_fechar(void);
  * Insere um novo produto no banco.
  * Retorna 1 em caso de sucesso ou 0 se falhar (ex.: código já existente).
  */
-int db_inserir_produto(int codigo, const char *nome, int quantidade, double preco);
+int db_inserir_produto(int codigo, const char *nome, int quantidade, double preco, const char *fornecedor);
 
 /**
  * Busca um produto pelo código.
- * Se encontrado, preenche os ponteiros nome_out, quantidade_out e preco_out e retorna 1.
+ * Se encontrado, preenche os ponteiros informados (não nulos) e retorna 1.
  * Caso contrário, retorna 0.
  */
-int db_buscar_produto(int codigo, char *nome_out, int *quantidade_out, double *preco_out);
+int db_buscar_produto(int codigo, char *nome_out, int *quantidade_out, double *preco_out, char *fornecedor_out);
 
 /**
  * Atualiza um campo específico de um produto.
  * campo 1: nome (usa novo_nome)
  * campo 2: quantidade (usa nova_qtd)
  * campo 3: preco (usa novo_preco)
+ * campo 4: fornecedor (usa novo_fornecedor)
  * Retorna 1 se o registro foi atualizado com sucesso ou 0 se falhar.
  */
-int db_atualizar_campo(int codigo, int campo, const char *novo_nome, int nova_qtd, double novo_preco);
+int db_atualizar_campo(int codigo, int campo, const char *novo_nome, int nova_qtd, double novo_preco, const char *novo_fornecedor);
 
 /**
  * Exclui um produto a partir de seu código.
