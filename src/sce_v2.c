@@ -148,7 +148,7 @@ void cadastrarProduto(const SessaoUsuario *sessao) {
     lerString("Fornecedor (1 a 20 caracteres): ", fornecedor, 1, 20);
 
     if (db_inserir_produto(codigo, nome, quantidade, preco, fornecedor)) {
-        db_inserir_log("CADASTRO", codigo, nome, quantidade, preco, sessao->usuario);
+        db_inserir_log("CADASTRO", codigo, nome, quantidade, preco, fornecedor, sessao->usuario);
         printf("Produto Cadastrado.\n");
     } else {
         printf("Erro ao salvar produto no banco de dados.\n");
@@ -306,8 +306,9 @@ void deletarProduto(const SessaoUsuario *sessao) {
     char nome[51];
     int qtd;
     double preco;
+    char fornecedor[21];
 
-    if (!db_buscar_produto(codigo, nome, &qtd, &preco, NULL)) {
+    if (!db_buscar_produto(codigo, nome, &qtd, &preco, fornecedor)) {
         printf("Produto nao encontrado.\n");
         return;
     }
@@ -321,7 +322,7 @@ void deletarProduto(const SessaoUsuario *sessao) {
     }
 
     if (db_deletar_produto(codigo)) {
-        db_inserir_log("EXCLUSAO", codigo, nome, qtd, preco, sessao->usuario);
+        db_inserir_log("EXCLUSAO", codigo, nome, qtd, preco, fornecedor, sessao->usuario);
         printf("Produto removido com sucesso!\n");
     } else {
         printf("Erro ao remover produto do banco.\n");

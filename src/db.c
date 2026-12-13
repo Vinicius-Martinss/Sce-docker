@@ -507,6 +507,7 @@ static void inicializar_tabela_log(void) {
         "   nome_produto TEXT NOT NULL,"
         "   quantidade INTEGER NOT NULL,"
         "   preco REAL NOT NULL,"
+        "   fornecedor TEXT NOT NULL DEFAULT 'Nao informado',"
         "   usuario TEXT NOT NULL,"
         "   data_hora TEXT NOT NULL DEFAULT (strftime('%d/%m/%Y %H:%M:%S', 'now', 'localtime'))"
         ");";
@@ -515,16 +516,40 @@ static void inicializar_tabela_log(void) {
     if (sqlite3_exec(g_db, sql_log, NULL, NULL, &erro) != SQLITE_OK) {
         fprintf(stderr, "Erro ao criar tabela 'log_produtos': %s\n", erro);
         sqlite3_free(erro);
+        return;
+    }
+
+    /* Bancos criados antes do fornecedor no relatório recebem a nova coluna. */
+    sqlite3_stmt *stmt = NULL;
+    int tem_fornecedor = 0;
+    if (sqlite3_prepare_v2(g_db, "PRAGMA table_info(log_produtos);", -1, &stmt, NULL) == SQLITE_OK) {
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            const char *coluna = (const char *)sqlite3_column_text(stmt, 1);
+            if (coluna != NULL && strcmp(coluna, "fornecedor") == 0) {
+                tem_fornecedor = 1;
+                break;
+            }
+        }
+        sqlite3_finalize(stmt);
+    }
+
+    if (!tem_fornecedor && sqlite3_exec(
+            g_db,
+            "ALTER TABLE log_produtos ADD COLUMN fornecedor TEXT NOT NULL DEFAULT 'Nao informado';",
+            NULL, NULL, &erro) != SQLITE_OK) {
+        fprintf(stderr, "Erro ao adicionar fornecedor ao log: %s\n", erro);
+        sqlite3_free(erro);
     }
 }
 
 int db_inserir_log(const char *acao, int codigo_produto, const char *nome_produto,
-                   int quantidade, double preco, const char *usuario) {
-    if (!g_db || !acao || !nome_produto || !usuario) return 0;
+                   int quantidade, double preco, const char *fornecedor,
+                   const char *usuario) {
+    if (!g_db || !acao || !nome_produto || !fornecedor || !usuario) return 0;
 
     const char *sql =
-        "INSERT INTO log_produtos (acao, codigo_produto, nome_produto, quantidade, preco, usuario) "
-        "VALUES (?, ?, ?, ?, ?, ?);";
+        "INSERT INTO log_produtos (acao, codigo_produto, nome_produto, quantidade, preco, fornecedor, usuario) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?);";
 
     sqlite3_stmt *stmt = NULL;
     int sucesso = 0;
@@ -535,7 +560,8 @@ int db_inserir_log(const char *acao, int codigo_produto, const char *nome_produt
         sqlite3_bind_text(stmt, 3, nome_produto, -1, SQLITE_TRANSIENT);
         sqlite3_bind_int(stmt, 4, quantidade);
         sqlite3_bind_double(stmt, 5, preco);
-        sqlite3_bind_text(stmt, 6, usuario, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 6, fornecedor, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 7, usuario, -1, SQLITE_TRANSIENT);
 
         if (sqlite3_step(stmt) == SQLITE_DONE) {
             sucesso = 1;
@@ -573,15 +599,15 @@ int db_listar_log(void) {
 
     // Historico detalhado
     const char *sql =
-        "SELECT id, data_hora, acao, codigo_produto, nome_produto, quantidade, preco, usuario "
+        "SELECT id, data_hora, acao, codigo_produto, nome_produto, quantidade, preco, fornecedor, usuario "
         "FROM log_produtos ORDER BY id DESC;";
     sqlite3_stmt *stmt = NULL;
     int count = 0;
 
     if (sqlite3_prepare_v2(g_db, sql, -1, &stmt, NULL) == SQLITE_OK) {
-        printf("\n%-4s  %-19s  %-9s  %-6s  %-25s  %-5s  %-10s  %-12s\n",
-               "ID", "Data/Hora", "Acao", "Codigo", "Produto", "Qtd", "Preco", "Usuario");
-        printf("-----------------------------------------------------------------------------------------------\n");
+        printf("\n%-4s  %-19s  %-9s  %-6s  %-25s  %-5s  %-10s  %-20s  %-12s\n",
+               "ID", "Data/Hora", "Acao", "Codigo", "Produto", "Qtd", "Preco", "Fornecedor", "Usuario");
+        printf("-----------------------------------------------------------------------------------------------------------------------\n");
         while (sqlite3_step(stmt) == SQLITE_ROW) {
             int id           = sqlite3_column_int(stmt, 0);
             const char *data = (const char *)sqlite3_column_text(stmt, 1);
@@ -590,11 +616,12 @@ int db_listar_log(void) {
             const char *nome = (const char *)sqlite3_column_text(stmt, 4);
             int qtd          = sqlite3_column_int(stmt, 5);
             double preco     = sqlite3_column_double(stmt, 6);
-            const char *usr  = (const char *)sqlite3_column_text(stmt, 7);
+            const char *fornecedor = (const char *)sqlite3_column_text(stmt, 7);
+            const char *usr  = (const char *)sqlite3_column_text(stmt, 8);
 
-            printf("%-4d  %-19s  %-9s  %-6d  %-25s  %-5d  R$%-8.2f  %-12s\n",
+            printf("%-4d  %-19s  %-9s  %-6d  %-25s  %-5d  R$%-8.2f  %-20s  %-12s\n",
                    id, data ? data : "", acao ? acao : "", cod,
-                   nome ? nome : "", qtd, preco, usr ? usr : "");
+                   nome ? nome : "", qtd, preco, fornecedor ? fornecedor : "", usr ? usr : "");
             count++;
         }
         sqlite3_finalize(stmt);

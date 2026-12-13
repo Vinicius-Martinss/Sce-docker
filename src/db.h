@@ -87,7 +87,8 @@ int db_codigo_existe(int codigo);
  * Retorna 1 em caso de sucesso ou 0 se falhar.
  */
 int db_inserir_log(const char *acao, int codigo_produto, const char *nome_produto,
-                   int quantidade, double preco, const char *usuario);
+                   int quantidade, double preco, const char *fornecedor,
+                   const char *usuario);
 
 /**
  * Exibe o relatorio completo de movimentacoes (cadastros e exclusoes).
