@@ -3,6 +3,5 @@ build/
 *.exe
 src/*.o
 src/*.exe
-src/estoque.db
 estoque.db
 data/

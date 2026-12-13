@@ -1,7 +1,7 @@
 services:
   sce:
     build: .
-    image: sce-docker:latest
+    image: viniciusgs7/sce-docker:latest
     stdin_open: true
     tty: true
     environment:
