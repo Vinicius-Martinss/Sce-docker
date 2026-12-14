@@ -334,8 +334,65 @@ void listarProduto(void) {
     db_listar_produtos();
 }
 
+static void filtrarRelatorio(void) {
+    const char *nomes_campos[DB_MAX_FILTROS_LOG + 1] = {
+        NULL, "ID", "Data/Hora", "Acao", "Codigo",
+        "Produto", "Quantidade", "Preco", "Fornecedor", "Usuario"
+    };
+    FiltroLog filtros[DB_MAX_FILTROS_LOG];
+    int selecionados[DB_MAX_FILTROS_LOG + 1] = {0};
+    int quantidade_filtros = 0;
+
+    while (quantidade_filtros < DB_MAX_FILTROS_LOG) {
+        int opcao;
+        printf("\n--- FILTROS DO RELATORIO ---\n");
+        for (int campo = 1; campo <= DB_MAX_FILTROS_LOG; campo++) {
+            printf("%d - %s%s\n", campo, nomes_campos[campo],
+                   selecionados[campo] ? " [selecionado]" : "");
+        }
+        printf("10 - Pesquisar com os filtros informados\n");
+        printf("0 - Voltar ao relatorio\n");
+        opcao = lerInteiroComFaixa("Opcao: ", &opcao, 0, 10);
+
+        if (opcao == 0) return;
+        if (opcao == 10) {
+            if (quantidade_filtros == 0) {
+                printf("Selecione ao menos um campo para filtrar.\n");
+                continue;
+            }
+            db_filtrar_log(filtros, quantidade_filtros);
+            return;
+        }
+        if (selecionados[opcao]) {
+            printf("Esse campo ja foi selecionado.\n");
+            continue;
+        }
+
+        filtros[quantidade_filtros].campo = (CampoFiltroLog)opcao;
+        lerString("Valor para o campo: ",
+                  filtros[quantidade_filtros].valor, 1, DB_TAM_FILTRO_LOG - 1);
+        selecionados[opcao] = 1;
+        quantidade_filtros++;
+    }
+
+    db_filtrar_log(filtros, quantidade_filtros);
+}
+
 void relatorioProdutos(void) {
-    db_listar_log();
+    int opcao;
+    do {
+        printf("\n========== RELATORIO DE ENTRADAS E EXCLUSOES ==========\n");
+        printf("1 - Exibir todos os registros\n");
+        printf("2 - Filtrar registros\n");
+        printf("0 - Voltar\n");
+        opcao = lerInteiroComFaixa("Opcao: ", &opcao, 0, 2);
+
+        if (opcao == 1) {
+            db_listar_log();
+        } else if (opcao == 2) {
+            filtrarRelatorio();
+        }
+    } while (opcao != 0);
 }
 
 // Menu principal numérico com informação do usuário logado (RNF01, RNF02)

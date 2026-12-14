@@ -23,6 +23,26 @@ typedef struct {
     PerfilUsuario perfil;
 } SessaoUsuario;
 
+#define DB_MAX_FILTROS_LOG 9
+#define DB_TAM_FILTRO_LOG 128
+
+typedef enum {
+    FILTRO_LOG_ID = 1,
+    FILTRO_LOG_DATA_HORA,
+    FILTRO_LOG_ACAO,
+    FILTRO_LOG_CODIGO,
+    FILTRO_LOG_PRODUTO,
+    FILTRO_LOG_QUANTIDADE,
+    FILTRO_LOG_PRECO,
+    FILTRO_LOG_FORNECEDOR,
+    FILTRO_LOG_USUARIO
+} CampoFiltroLog;
+
+typedef struct {
+    CampoFiltroLog campo;
+    char valor[DB_TAM_FILTRO_LOG];
+} FiltroLog;
+
 /**
  * Autentica um usuário no banco SQLite a partir do nome de usuário e senha.
  * Se as credenciais estiverem corretas, preenche sessao_out e retorna 1.
@@ -96,5 +116,12 @@ int db_inserir_log(const char *acao, int codigo_produto, const char *nome_produt
  * Retorna a quantidade de registros exibidos.
  */
 int db_listar_log(void);
+
+/**
+ * Exibe movimentacoes que correspondem aos filtros informados.
+ * Campos textuais usam busca parcial; campos numericos usam igualdade.
+ * Todos os filtros sao combinados com AND.
+ */
+int db_filtrar_log(const FiltroLog *filtros, int quantidade_filtros);
 
 #endif // DB_H

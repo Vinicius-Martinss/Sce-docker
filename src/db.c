@@ -5,6 +5,14 @@
 #include "db.h"
 
 static sqlite3 *g_db = NULL;
+static void ajustar_larguras_tabela(int *larguras,
+                                    const char *const *celulas,
+                                    int quantidade_colunas) {
+    for (int i = 0; i < quantidade_colunas; i++) {
+        int tamanho = (int)strlen(celulas[i] ? celulas[i] : "");
+        if (tamanho > larguras[i]) larguras[i] = tamanho;
+    }
+}
 
 // Protótipo antecipado para uso em db_inicializar
 static void inicializar_tabela_log(void);
@@ -421,11 +429,10 @@ int db_listar_produtos(void) {
     sqlite3_stmt *stmt = NULL;
     int count = 0;
 
-    int larguraCodigo = (int)strlen("Codigo");
-    int larguraNome = (int)strlen("Nome");
-    int larguraQtd = (int)strlen("Qtd");
-    int larguraPreco = (int)strlen("Preco");
-    int larguraFornecedor = (int)strlen("Fornecedor");
+    int larguras[5] = {
+        (int)strlen("Codigo"), (int)strlen("Nome"), (int)strlen("Qtd"),
+        (int)strlen("Preco"), (int)strlen("Fornecedor")
+    };
 
     char codigoTexto[20];
     char qtdTexto[20];
@@ -450,20 +457,11 @@ int db_listar_produtos(void) {
             snprintf(qtdTexto, sizeof(qtdTexto), "%d", lista[count].quantidade);
             snprintf(precoTexto, sizeof(precoTexto), "%.2f", lista[count].preco);
 
-            int tam = (int)strlen(codigoTexto);
-            if (tam > larguraCodigo) larguraCodigo = tam;
-
-            tam = (int)strlen(lista[count].nome);
-            if (tam > larguraNome) larguraNome = tam;
-
-            tam = (int)strlen(qtdTexto);
-            if (tam > larguraQtd) larguraQtd = tam;
-
-            tam = (int)strlen(precoTexto);
-            if (tam > larguraPreco) larguraPreco = tam;
-
-            tam = (int)strlen(lista[count].fornecedor);
-            if (tam > larguraFornecedor) larguraFornecedor = tam;
+            const char *celulas[] = {
+                codigoTexto, lista[count].nome, qtdTexto,
+                precoTexto, lista[count].fornecedor
+            };
+            ajustar_larguras_tabela(larguras, celulas, 5);
 
             count++;
         }
@@ -472,24 +470,24 @@ int db_listar_produtos(void) {
 
     // Imprime cabeçalho
     printf("\n%-*s  %-*s  %*s  %*s  %-*s\n",
-           larguraCodigo, "Codigo",
-           larguraNome, "Nome",
-           larguraQtd, "Qtd",
-           larguraPreco, "Preco",
-           larguraFornecedor, "Fornecedor");
+           larguras[0], "Codigo",
+           larguras[1], "Nome",
+           larguras[2], "Qtd",
+           larguras[3], "Preco",
+           larguras[4], "Fornecedor");
 
-    int larguraTotal = larguraCodigo + larguraNome + larguraQtd + larguraPreco + larguraFornecedor + 8;
+    int larguraTotal = larguras[0] + larguras[1] + larguras[2] + larguras[3] + larguras[4] + 8;
     for (int i = 0; i < larguraTotal; i++) printf("-");
     printf("\n");
 
     // Imprime cada linha
     for (int i = 0; i < count; i++) {
         printf("%-*d  %-*s  %*d  %*.2f  %-*s\n",
-               larguraCodigo, lista[i].codigo,
-               larguraNome, lista[i].nome,
-               larguraQtd, lista[i].quantidade,
-               larguraPreco, lista[i].preco,
-               larguraFornecedor, lista[i].fornecedor);
+               larguras[0], lista[i].codigo,
+               larguras[1], lista[i].nome,
+               larguras[2], lista[i].quantidade,
+               larguras[3], lista[i].preco,
+               larguras[4], lista[i].fornecedor);
     }
 
     free(lista);
@@ -571,64 +569,217 @@ int db_inserir_log(const char *acao, int codigo_produto, const char *nome_produt
     return sucesso;
 }
 
-int db_listar_log(void) {
+static const char *const colunas_filtro_log[] = {
+    "id", "data_hora", "acao", "codigo_produto", "nome_produto",
+    "quantidade", "preco", "fornecedor", "usuario"
+};
+
+static const int filtro_log_textual[] = {0, 1, 1, 0, 1, 0, 0, 1, 1};
+
+static const char *const titulos_log[] = {
+    "ID", "Data/Hora", "Acao", "Codigo", "Produto",
+    "Qtd", "Preco", "Fornecedor", "Usuario"
+};
+
+static int montar_where_log(const FiltroLog *filtros, int quantidade,
+                            char *where, size_t capacidade) {
+    size_t usada = 0;
+    where[0] = '\0';
+
+    if (quantidade < 0 || quantidade > DB_MAX_FILTROS_LOG ||
+        (quantidade > 0 && filtros == NULL)) return 0;
+
+    for (int i = 0; i < quantidade; i++) {
+        int campo = (int)filtros[i].campo - 1;
+        if (campo < 0 || campo >= DB_MAX_FILTROS_LOG ||
+            filtros[i].valor[0] == '\0' ||
+            memchr(filtros[i].valor, '\0', sizeof(filtros[i].valor)) == NULL) {
+            return 0;
+        }
+
+        int n = snprintf(where + usada, capacidade - usada, "%s%s %s ?",
+                         i == 0 ? " WHERE " : " AND ",
+                         colunas_filtro_log[campo],
+                         filtro_log_textual[campo] ? "LIKE" : "=");
+        if (n < 0 || (size_t)n >= capacidade - usada) return 0;
+        usada += (size_t)n;
+    }
+    return 1;
+}
+
+static int vincular_filtros_log(sqlite3_stmt *stmt,
+                                const FiltroLog *filtros, int quantidade) {
+    for (int i = 0; i < quantidade; i++) {
+        int campo = (int)filtros[i].campo - 1;
+        int rc;
+        if (filtro_log_textual[campo]) {
+            char padrao[DB_TAM_FILTRO_LOG + 3];
+            snprintf(padrao, sizeof(padrao), "%%%s%%", filtros[i].valor);
+            rc = sqlite3_bind_text(stmt, i + 1, padrao, -1, SQLITE_TRANSIENT);
+        } else {
+            rc = sqlite3_bind_text(stmt, i + 1, filtros[i].valor, -1, SQLITE_TRANSIENT);
+        }
+        if (rc != SQLITE_OK) return 0;
+    }
+    return 1;
+}
+
+static void obter_celulas_log(sqlite3_stmt *stmt, const char **celulas,
+                              char numericos[4][64]) {
+    snprintf(numericos[0], 64, "%lld",
+             (long long)sqlite3_column_int64(stmt, 0));
+    snprintf(numericos[1], 64, "%d", sqlite3_column_int(stmt, 3));
+    snprintf(numericos[2], 64, "%d", sqlite3_column_int(stmt, 5));
+    snprintf(numericos[3], 64, "R$%.2f", sqlite3_column_double(stmt, 6));
+
+    celulas[0] = numericos[0];
+    celulas[1] = (const char *)sqlite3_column_text(stmt, 1);
+    celulas[2] = (const char *)sqlite3_column_text(stmt, 2);
+    celulas[3] = numericos[1];
+    celulas[4] = (const char *)sqlite3_column_text(stmt, 4);
+    celulas[5] = numericos[2];
+    celulas[6] = numericos[3];
+    celulas[7] = (const char *)sqlite3_column_text(stmt, 7);
+    celulas[8] = (const char *)sqlite3_column_text(stmt, 8);
+    for (int i = 0; i < 9; i++) {
+        if (celulas[i] == NULL) celulas[i] = "";
+    }
+}
+
+static void imprimir_linha_log(const char **celulas, const int *larguras) {
+    static const int alinhar_direita[] = {1, 0, 0, 1, 0, 1, 1, 0, 0};
+    for (int i = 0; i < 9; i++) {
+        if (alinhar_direita[i]) printf("%*s", larguras[i], celulas[i]);
+        else printf("%-*s", larguras[i], celulas[i]);
+        if (i < 8) printf("  ");
+    }
+    printf("\n");
+}
+
+static void imprimir_resumo_log(void) {
+    const char *sql = "SELECT acao, COUNT(*) FROM log_produtos GROUP BY acao;";
+    sqlite3_stmt *stmt = NULL;
+    int total_cadastros = 0;
+    int total_exclusoes = 0;
+
+    if (sqlite3_prepare_v2(g_db, sql, -1, &stmt, NULL) == SQLITE_OK) {
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            const char *acao = (const char *)sqlite3_column_text(stmt, 0);
+            int quantidade = sqlite3_column_int(stmt, 1);
+            if (acao && strcmp(acao, "CADASTRO") == 0) total_cadastros = quantidade;
+            else if (acao && strcmp(acao, "EXCLUSAO") == 0) total_exclusoes = quantidade;
+        }
+        sqlite3_finalize(stmt);
+    }
+
+    printf("\nTotal de itens cadastrados : %d\n", total_cadastros);
+    printf("Total de itens excluidos   : %d\n", total_exclusoes);
+}
+
+static int listar_log_com_filtros(const FiltroLog *filtros, int quantidade,
+                                  int mostrar_resumo) {
     if (!g_db) {
         printf("\nErro: Banco de dados nao inicializado.\n");
         return 0;
     }
 
-    // Resumo de totais
-    const char *sql_resumo = "SELECT acao, COUNT(*) FROM log_produtos GROUP BY acao;";
-    sqlite3_stmt *stmt_resumo = NULL;
-    int total_cadastros = 0;
-    int total_exclusoes = 0;
-
-    if (sqlite3_prepare_v2(g_db, sql_resumo, -1, &stmt_resumo, NULL) == SQLITE_OK) {
-        while (sqlite3_step(stmt_resumo) == SQLITE_ROW) {
-            const char *acao = (const char *)sqlite3_column_text(stmt_resumo, 0);
-            int qtd = sqlite3_column_int(stmt_resumo, 1);
-            if (acao && strcmp(acao, "CADASTRO") == 0) total_cadastros = qtd;
-            else if (acao && strcmp(acao, "EXCLUSAO") == 0) total_exclusoes = qtd;
-        }
-        sqlite3_finalize(stmt_resumo);
-    }
-
-    printf("\n========== RELATORIO DE ENTRADAS E EXCLUSOES ==========\n");
-    printf("Total de itens cadastrados : %d\n", total_cadastros);
-    printf("Total de itens excluidos   : %d\n", total_exclusoes);
-
-    // Historico detalhado
-    const char *sql =
-        "SELECT id, data_hora, acao, codigo_produto, nome_produto, quantidade, preco, fornecedor, usuario "
-        "FROM log_produtos ORDER BY id DESC;";
+    char where[768];
+    char sql_contagem[1024];
+    char sql_lista[1200];
     sqlite3_stmt *stmt = NULL;
-    int count = 0;
+    int total = 0;
 
-    if (sqlite3_prepare_v2(g_db, sql, -1, &stmt, NULL) == SQLITE_OK) {
-        printf("\n%-4s  %-19s  %-9s  %-6s  %-25s  %-5s  %-10s  %-20s  %-12s\n",
-               "ID", "Data/Hora", "Acao", "Codigo", "Produto", "Qtd", "Preco", "Fornecedor", "Usuario");
-        printf("-----------------------------------------------------------------------------------------------------------------------\n");
-        while (sqlite3_step(stmt) == SQLITE_ROW) {
-            int id           = sqlite3_column_int(stmt, 0);
-            const char *data = (const char *)sqlite3_column_text(stmt, 1);
-            const char *acao = (const char *)sqlite3_column_text(stmt, 2);
-            int cod          = sqlite3_column_int(stmt, 3);
-            const char *nome = (const char *)sqlite3_column_text(stmt, 4);
-            int qtd          = sqlite3_column_int(stmt, 5);
-            double preco     = sqlite3_column_double(stmt, 6);
-            const char *fornecedor = (const char *)sqlite3_column_text(stmt, 7);
-            const char *usr  = (const char *)sqlite3_column_text(stmt, 8);
-
-            printf("%-4d  %-19s  %-9s  %-6d  %-25s  %-5d  R$%-8.2f  %-20s  %-12s\n",
-                   id, data ? data : "", acao ? acao : "", cod,
-                   nome ? nome : "", qtd, preco, fornecedor ? fornecedor : "", usr ? usr : "");
-            count++;
-        }
-        sqlite3_finalize(stmt);
+    if (!montar_where_log(filtros, quantidade, where, sizeof(where))) {
+        printf("Filtros invalidos.\n");
+        return 0;
     }
 
-    if (count == 0) {
-        printf("Nenhuma movimentacao registrada ate o momento.\n");
+    if (mostrar_resumo) {
+        imprimir_resumo_log();
+    } else {
+        printf("\n=== RESULTADOS DO FILTRO (criterios combinados com AND) ===\n");
     }
-    return count;
+
+    snprintf(sql_contagem, sizeof(sql_contagem),
+             "SELECT COUNT(*) FROM log_produtos%s;", where);
+    if (sqlite3_prepare_v2(g_db, sql_contagem, -1, &stmt, NULL) != SQLITE_OK ||
+        !vincular_filtros_log(stmt, filtros, quantidade)) {
+        fprintf(stderr, "Erro ao preparar consulta do relatorio: %s\n", sqlite3_errmsg(g_db));
+        if (stmt) sqlite3_finalize(stmt);
+        return 0;
+    }
+    if (sqlite3_step(stmt) == SQLITE_ROW) total = sqlite3_column_int(stmt, 0);
+    sqlite3_finalize(stmt);
+    stmt = NULL;
+
+    if (total == 0) {
+        printf("Nenhuma movimentacao encontrada.\n");
+        return 0;
+    }
+
+    snprintf(sql_lista, sizeof(sql_lista),
+             "SELECT id, data_hora, acao, codigo_produto, nome_produto, "
+             "quantidade, preco, fornecedor, usuario "
+             "FROM log_produtos%s ORDER BY id DESC;", where);
+
+    int larguras[9];
+    for (int i = 0; i < 9; i++) larguras[i] = (int)strlen(titulos_log[i]);
+
+    if (sqlite3_prepare_v2(g_db, sql_lista, -1, &stmt, NULL) != SQLITE_OK ||
+        !vincular_filtros_log(stmt, filtros, quantidade)) {
+        fprintf(stderr, "Erro ao preparar consulta do relatorio: %s\n", sqlite3_errmsg(g_db));
+        if (stmt) sqlite3_finalize(stmt);
+        return 0;
+    }
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        const char *celulas[9];
+        char numericos[4][64];
+        obter_celulas_log(stmt, celulas, numericos);
+        ajustar_larguras_tabela(larguras, celulas, 9);
+    }
+    sqlite3_finalize(stmt);
+    stmt = NULL;
+
+    int largura_total = 2 * 8;
+    for (int i = 0; i < 9; i++) largura_total += larguras[i];
+    for (int i = 0; i < largura_total; i++) printf("-");
+    printf("\n");
+    imprimir_linha_log(titulos_log, larguras);
+    for (int i = 0; i < largura_total; i++) printf("-");
+    printf("\n");
+
+    if (sqlite3_prepare_v2(g_db, sql_lista, -1, &stmt, NULL) != SQLITE_OK ||
+        !vincular_filtros_log(stmt, filtros, quantidade)) {
+        fprintf(stderr, "Erro ao consultar relatorio: %s\n", sqlite3_errmsg(g_db));
+        if (stmt) sqlite3_finalize(stmt);
+        return 0;
+    }
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        const char *celulas[9];
+        char numericos[4][64];
+        obter_celulas_log(stmt, celulas, numericos);
+        imprimir_linha_log(celulas, larguras);
+    }
+    sqlite3_finalize(stmt);
+
+    if (!mostrar_resumo) printf("Total de registros encontrados: %d\n", total);
+    return total;
+}
+
+int db_listar_log(void) {
+    if (!g_db) {
+        printf("\nErro: Banco de dados nao inicializado.\n");
+        return 0;
+    }
+    printf("\n========== RELATORIO DE ENTRADAS E EXCLUSOES ==========\n");
+    return listar_log_com_filtros(NULL, 0, 1);
+}
+
+int db_filtrar_log(const FiltroLog *filtros, int quantidade_filtros) {
+    if (filtros == NULL || quantidade_filtros < 1 ||
+        quantidade_filtros > DB_MAX_FILTROS_LOG) {
+        printf("Informe pelo menos um filtro valido.\n");
+        return 0;
+    }
+    return listar_log_com_filtros(filtros, quantidade_filtros, 0);
 }
