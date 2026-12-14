@@ -1,231 +1,193 @@
-📦 Gerenciador de Estoque em C
+# 📦 Gerenciador de Estoque em C
 
-Um sistema de gerenciamento de estoque desenvolvido em linguagem C, com persistência de dados em SQLite e execução em ambiente Docker.
-O projeto permite realizar o gerenciamento completo de produtos por meio de operações CRUD, além de gerar relatórios com o histórico dos últimos produtos cadastrados e excluídos.
+Sistema de gerenciamento de estoque desenvolvido em **linguagem C**, com persistência de dados em **SQLite** e execução em ambiente **Docker**. O projeto permite realizar o controle completo de produtos por meio de operações **CRUD**, além de gerar relatórios de auditoria com o histórico dos últimos produtos cadastrados e excluídos.
 
-🚀 Funcionalidades
+---
 
-Create: Cadastro de novos produtos no estoque.
+## 📑 Sumário
 
-Read: Consulta e listagem dos produtos cadastrados.
+- [🚀 Funcionalidades](#-funcionalidades)
+- [🛠️ Tecnologias e Arquitetura](#️-tecnologias-e-arquitetura)
+- [📋 Pré-requisitos](#-pré-requisitos)
+- [⚙️ Como Executar](#️-como-executar)
+- [🐳 Guia de Instalação do Docker](#-guia-de-instalação-do-docker)
+- [🎯 Objetivo do Projeto](#-objetivo-do-projeto)
+- [🔄 Metodologia de Desenvolvimento](#-metodologia-de-desenvolvimento)
+- [👨‍💻 Autores](#-autores)
 
-Update: Atualização das informações dos produtos.
+---
 
-Delete: Exclusão de produtos do estoque.
+## 🚀 Funcionalidades
 
-Relatórios: Emissão de relatórios dos últimos produtos criados e excluídos.
+- **Create (Cadastro):** Adição de novos produtos no estoque.
+- **Read (Consulta):** Listagem e visualização dos produtos cadastrados.
+- **Update (Atualização):** Edição das informações dos produtos existentes.
+- **Delete (Exclusão):** Remoção de produtos do estoque.
+- **Relatórios de Movimentação:** Emissão de histórico dos últimos produtos criados e excluídos, registrando **o usuário responsável** e a **data/hora de cada ação**.
 
-Persistência de dados: Armazenamento das informações utilizando SQLite.
+---
 
-Containerização: Ambiente de execução configurado com Docker.
+## 🛠️ Tecnologias e Arquitetura
 
-🛠️ Tecnologias utilizadas
+| Tecnologia | Papel no Projeto |
+| :--- | :--- |
+| **Linguagem C** | Linguagem principal utilizada na lógica e estruturação do sistema. |
+| **SQLite** | Banco de dados relacional local para armazenamento das informações. Quando vinculado a um **volume Docker**, garante que os dados não sejam perdidos ao encerrar ou remover o container. |
+| **Docker** | Containerização da aplicação, entregando um ambiente isolado e padronizado sem exigir a instalação manual de dependências na máquina do usuário. |
 
-C: Linguagem principal utilizada no desenvolvimento.
+---
 
-SQLite: Banco de dados relacional para armazenamento das informações.
+## 📋 Pré-requisitos
 
-Docker: Containerização da aplicação, proporcionando um ambiente de execução isolado e padronizado.
+- **Obrigatórios:** [Docker](#-guia-de-instalação-do-docker) e **Git**.
+- **Opcional:** Um compilador C (como o **GCC**) e bibliotecas do SQLite, caso deseje compilar ou modificar o código localmente fora do container.
 
-📋 Pré-requisitos
+---
 
-Para executar o projeto, é necessário ter instalado: Docker e Git.
+## ⚙️ Como Executar
 
-Caso queira executar ou modificar o código fora do container, também será necessário um compilador C, como o GCC.
+Você pode executar o projeto baixando a imagem pronta diretamente do **Docker Hub** ou compilando o código-fonte localmente.
 
+### Opção 1: Via Docker Hub (Mais rápido)
 
-## 🐳 **Instalação do Docker**
+1. **Baixe a imagem oficial para a sua máquina:**
+   ```bash
+   docker pull viniciusgs7/sce-docker:latest
+   ```
 
-Para executar o **Sistema de Estoque com SQLite** utilizando Docker, é necessário instalar e configurar o Docker em sua máquina.
+2. **Execute o container com volume persistente** (garante que o banco SQLite seja salvo mesmo após fechar o programa):
+   ```bash
+   docker run -it --rm -v sce_dados:/app/data viniciusgs7/sce-docker:latest
+   ```
 
-### 📌 **1. Instalação no Windows**
+### Opção 2: A partir do Código-Fonte (Build Local)
 
-Para usuários do Windows, recomendamos o **Docker Desktop**.
+1. **Clone o repositório e acesse a pasta do projeto:**
+   ```bash
+   git clone [https://github.com/Vinicius-Martinss/Sce-docker.git](https://github.com/Vinicius-Martinss/Sce-docker.git)
+   cd Sce-docker
+   ```
 
-#### **1.1. Acessar o site oficial**
+2. **Construa a imagem Docker:**
+   ```bash
+   docker build -t sce-docker .
+   ```
 
-Acesse o site oficial:
+3. **Execute o container:**
+   ```bash
+   docker run -it --rm -v sce_dados:/app/data sce-docker
+   ```
 
-🔗 **[Download do Docker Desktop](https://www.docker.com/products/docker-desktop/)**
+---
+
+## 🐳 Guia de Instalação do Docker
+
+Caso ainda não tenha o Docker instalado em sua máquina, siga as instruções abaixo para o seu sistema operacional.
+
+### 1. Instalação no Windows (Docker Desktop)
+
+#### 1.1. Baixar o instalador
+Acesse o site oficial e clique em **Download Docker Desktop**:
+- 🔗 **[Download do Docker Desktop](https://www.docker.com/products/docker-desktop/)**
 
 ![Site oficial do Docker](imagens/docker/01-site-docker.png)
-
-#### **1.2. Baixar o instalador**
-
-Clique em **Download Docker Desktop** e aguarde o download.
-
 ![Download do Docker](imagens/docker/02-download-docker.png)
 
-#### **1.3. Instalar o Docker Desktop**
-
-Execute o instalador e siga as instruções.
-
-- Mantenha habilitada a opção **WSL 2**.
-- Aguarde a instalação.
-- Reinicie o computador, se solicitado.
+#### 1.2. Instalar o Docker Desktop
+1. Execute o instalador e siga as instruções na tela.
+2. Mantenha habilitada a opção **WSL 2**.
+3. Aguarde a conclusão e reinicie o computador, se solicitado.
 
 ![Instalação do Docker](imagens/docker/03-instalacao.png)
 
-#### **1.4. Iniciar o Docker Desktop**
+> **Importante:** Caso o WSL 2 não esteja instalado no Windows, abra o PowerShell como administrador e execute:
+> ```powershell
+> wsl --install
+> ```
 
-1. Abra o **Docker Desktop**.
-2. Aguarde a inicialização.
-3. Verifique se está em execução.
+#### 1.3. Iniciar o Docker Desktop
+1. Abra o **Docker Desktop** e aguarde a inicialização do motor.
+2. Verifique se o status indica que o serviço está em execução.
 
 ![Docker Desktop em execução](imagens/docker/04-docker-desktop.png)
 
-> **Importante:** caso o WSL 2 não esteja instalado, execute no PowerShell como administrador:
-
-```powershell
-wsl --install
-```
-
 ---
 
-### 🐧 **2. Instalação no Linux (Ubuntu)**
+### 2. Instalação no Linux (Ubuntu)
 
-#### **2.1. Atualizar os pacotes**
-
+#### 2.1. Atualizar pacotes e instalar dependências
 ```bash
-sudo apt update
-sudo apt upgrade -y
-```
-
-#### **2.2. Instalar dependências**
-
-```bash
+sudo apt update && sudo apt upgrade -y
 sudo apt install ca-certificates curl -y
 ```
 
-#### **2.3. Adicionar a chave oficial do Docker**
-
+#### 2.2. Adicionar a chave GPG e o repositório oficial do Docker
 ```bash
 sudo install -m 0755 -d /etc/apt/keyrings
-
-sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
--o /etc/apt/keyrings/docker.asc
-
+sudo curl -fsSL [https://download.docker.com/linux/ubuntu/gpg](https://download.docker.com/linux/ubuntu/gpg) -o /etc/apt/keyrings/docker.asc
 sudo chmod a+r /etc/apt/keyrings/docker.asc
-```
 
-#### **2.4. Adicionar o repositório oficial**
-
-```bash
 echo \
-"deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu \
-(./etc/os-release&&echo"{UBUNTU_CODENAME:-$VERSION_CODENAME}") stable" | \
-sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+  "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] [https://download.docker.com/linux/ubuntu](https://download.docker.com/linux/ubuntu) \
+  $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") stable" | \
+  sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
 ```
 
-#### **2.5. Instalar o Docker Engine**
-
+#### 2.3. Instalar o Docker Engine
 ```bash
 sudo apt update
-
 sudo apt install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin -y
-```
-
-#### **2.6. Testar a instalação**
-
-```bash
-sudo docker run hello-world
 ```
 
 ---
 
-### ✅ **3. Verificar a instalação**
+### 3. Verificar a Instalação
 
-Execute:
+No terminal (Windows ou Linux), confirme a versão instalada e execute o container de teste:
 
 ```bash
 docker --version
-```
-
-Em seguida:
-
-```bash
 docker run hello-world
 ```
 
 ![Docker funcionando corretamente](imagens/docker/05-docker-funcionando.png)
 
----
+> Pronto! Com o Docker funcionando, volte para a seção [⚙️ Como Executar](#️-como-executar) para iniciar o sistema.
 
-### 🎉 **4. Instalação concluída!**
-
-Pronto! Agora o Docker está instalado e preparado para executar o **Sistema de Estoque com SQLite**.
-
-**Próximo passo:** acesse a seção [Executar com Docker (RFN07)](#executar-com-docker-rfn07).
-
----
-
-### 📚 **Documentação oficial**
-
+### 📚 Documentação Oficial
 - **[Docker Desktop — Documentação oficial](https://docs.docker.com/desktop/)**
 - **[Docker Engine — Instalação no Ubuntu](https://docs.docker.com/engine/install/ubuntu/)**
 - **[WSL — Documentação da Microsoft](https://learn.microsoft.com/pt-br/windows/wsl/)**
 
+---
 
-⚙️ Como executar
+## 🎯 Objetivo do Projeto
 
-1. Clone o repositório:
-git clone https://github.com/Vinicius-Martinss/Sce-docker.git
+Este projeto foi desenvolvido para praticar e aprofundar conhecimentos em:
 
-2. Entre na pasta do projeto:
-cd Sce-docker
+- Programação estruturada em linguagem C.
+- Manipulação de dados e implementação de operações CRUD.
+- Integração de aplicações C com banco de dados relacional (SQLite).
+- Persistência e auditoria de registros em ambientes isolados.
+- Empacotamento e distribuição de aplicações com Docker.
 
-3. Construa a imagem Docker:
-docker build -t sce-docker .
+---
 
-4. Execute o container:
-docker run -it sce-docker
+## 🔄 Metodologia de Desenvolvimento
 
-🗄️ Banco de dados
+O projeto foi conduzido com a metodologia ágil **Scrum**, permitindo entregas iterativas e incrementais através dos seguintes princípios:
 
-O projeto utiliza o SQLite para armazenar os dados dos produtos.
-A utilização de um banco de dados local permite manter as informações persistidas, evitando que os dados sejam perdidos ao encerrar a aplicação, desde que o arquivo do banco esteja armazenado em um volume persistente do Docker.
+- **Organização das atividades:** Divisão do desenvolvimento em etapas bem definidas.
+- **Priorização:** Foco inicial nas funcionalidades centrais (CRUD e relatórios).
+- **Desenvolvimento incremental:** Evolução gradual e testável do sistema.
+- **Acompanhamento contínuo:** Revisão constante do progresso e identificação de melhorias.
+- **Entrega de valor:** Construção de uma aplicação funcional, documentada e portável.
 
-📊 Relatórios
+---
 
-Além das operações tradicionais de gerenciamento de estoque, o sistema possui uma funcionalidade de relatórios que permite acompanhar:
-Os últimos produtos cadastrados.
-Os últimos produtos excluídos.
-Esses relatórios possibilitam acompanhar as movimentações recentes realizadas no sistema indicando o usuário que fez a ação, contendo data/hora da ação.
+## 👨‍💻 Autores
 
-🐳 Docker
-
-A aplicação é executada dentro de um container Docker, facilitando sua configuração e execução em diferentes ambientes, sem exigir a instalação manual de todas as dependências na máquina do usuário.
-
-🔄 Metodologia de desenvolvimento
-
-O desenvolvimento do projeto foi conduzido utilizando a metodologia ágil Scrum, com o objetivo de organizar e acompanhar as atividades de forma iterativa e incremental. A aplicação dessa metodologia permitiu dividir o desenvolvimento em etapas, priorizar funcionalidades e acompanhar a evolução do projeto, promovendo maior organização e colaboração durante sua construção.
-
-Entre os princípios aplicados, destacam-se:
-
-- Organização das atividades: divisão das tarefas de desenvolvimento em etapas.
-
-- Priorização: definição das funcionalidades mais importantes, como operações CRUD e geração de relatórios.
-
-- Desenvolvimento incremental: implementação e evolução gradual das funcionalidades.
-
-- Acompanhamento contínuo: monitoramento do progresso e identificação de melhorias.
-
-- Entrega de valor: foco na construção de um sistema funcional e organizado.
-
-🎯 Objetivo do projeto
-
-Este projeto foi desenvolvido com o objetivo de praticar e aprofundar conhecimentos em:
-
-- Programação estruturada com linguagem C.
-
-- Manipulação de dados e operações CRUD.
-
-- Integração de aplicações C com banco de dados SQLite.
-
-- Persistência e gerenciamento de informações.
-
-- Containerização de aplicações utilizando Docker.
-
-👨‍💻 Autores
-
-Desenvolvido por Vinicius Da Silva Martins, Thiago Ferreira Da Silva, Luiz Ribeiro Barros Netto e Antônio Cordeiro de Farias Júnior. 
+- **Vinicius Da Silva Martins**
+- **Thiago Ferreira Da Silva**
+- **Luiz Ribeiro Barros Netto**
+- **Antônio Cordeiro de Farias Júnior**
