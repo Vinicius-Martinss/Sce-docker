@@ -149,9 +149,6 @@ No terminal (Windows ou Linux), confirme a versão instalada e execute o contain
 docker --version
 docker run hello-world
 ```
-
-![Docker funcionando corretamente](imagens/docker/05-docker-funcionando.png)
-
 > Pronto! Com o Docker funcionando, volte para a seção [⚙️ Como Executar](#️-como-executar) para iniciar o sistema.
 
 ### 📚 Documentação Oficial
